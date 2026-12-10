@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#100e13">
+  <meta name="theme-color" content="#f6f4f0">
   <link rel="icon" href="data:,">
   <title>alexio.ru</title>
   <style>
@@ -16,9 +16,9 @@
 
     body {
       background:
-        radial-gradient(ellipse at 60% 39%, #2c1c23 0%, transparent 58%),
-        radial-gradient(ellipse at 23% 69%, #211a2a 0%, transparent 63%),
-        #100e13;
+        radial-gradient(ellipse at 28% 22%, #fcfaf5, transparent 70%),
+        radial-gradient(ellipse at 86% 88%, #ece8de, transparent 72%),
+        #f6f4f0;
     }
 
     body::before {
@@ -39,227 +39,273 @@
   </style>
 </head>
 <body>
-  <canvas role="img" aria-label="Абстрактная сфера из волнистых линий"></canvas>
+  <canvas role="img" aria-label="Топографическая гравюра с рябью от касания"></canvas>
   <script>
     (() => {
       const canvas = document.querySelector("canvas");
       const context = canvas.getContext("2d");
       if (!context) return;
 
-      const grain = document.createElement("canvas");
-      grain.width = grain.height = 192;
-      const grainContext = grain.getContext("2d");
-      const noise = grainContext.createImageData(grain.width, grain.height);
-      for (let i = 0; i < noise.data.length; i += 4) {
-        const shade = Math.random() < 0.5 ? 0 : 255;
-        noise.data[i] = noise.data[i + 1] = noise.data[i + 2] = shade;
-        noise.data[i + 3] = Math.random() * 12;
+      const paper = document.createElement("canvas");
+      paper.width = paper.height = 320;
+      const paperContext = paper.getContext("2d");
+      const grain = paperContext.createImageData(paper.width, paper.height);
+      for (let i = 0; i < grain.data.length; i += 4) {
+        const dark = Math.random() < 0.6;
+        grain.data[i] = dark ? 77 : 255;
+        grain.data[i + 1] = dark ? 61 : 255;
+        grain.data[i + 2] = dark ? 40 : 255;
+        grain.data[i + 3] = Math.random() * (dark ? 16 : 54);
       }
-      grainContext.putImageData(noise, 0, 0);
-      document.body.style.setProperty("--grain", `url("${grain.toDataURL()}")`);
+      paperContext.putImageData(grain, 0, 0);
+      for (let i = 0; i < 145; i++) {
+        const x = Math.random() * paper.width;
+        const y = Math.random() * paper.height;
+        paperContext.strokeStyle = Math.random() < 0.45 ? "#ffffffa0" : "#54483823";
+        paperContext.lineWidth = 0.5;
+        paperContext.beginPath();
+        paperContext.moveTo(x, y);
+        paperContext.quadraticCurveTo(x + 0.65, y - 0.7, x + Math.random() * 2.8, y + Math.random());
+        paperContext.stroke();
+      }
+      document.body.style.setProperty("--grain", `url("${paper.toDataURL()}")`);
 
       const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-      const ringCount = 49;
-      const pointCount = 144;
-      const fullTurn = Math.PI * 2;
-      const perspectiveFactor = 0.13;
-      const waveSpeed = 2.05;
-      const pulseDuration = 0.76;
-      const rippleLifetime = Math.PI / waveSpeed + pulseDuration;
+      const pulseDuration = 0.74;
+      const waveSpeed = 1.62;
       const maxRipples = 16;
-      const maxDisplacement = 0.085;
-      const rings = Array.from({ length: ringCount + 2 }, (_, index) => {
-        const latitude = index * Math.PI / (ringCount + 1);
-        return { latitude, radius: Math.sin(latitude), height: Math.cos(latitude) };
-      });
-      const angles = Array.from({ length: pointCount }, (_, index) => {
-        const angle = index * fullTurn / pointCount;
-        return { angle, x: Math.cos(angle), z: Math.sin(angle) };
-      });
-      const vertexCount = rings.length * pointCount;
-      const points = new Float32Array(vertexCount * 3);
-      const directions = new Float32Array(points.length);
-      const displacements = new Float32Array(points.length);
+      const maxDisplacement = 0.09;
+      const fullTurn = Math.PI * 2;
+      const gridWidth = 187;
+      const gridHeight = 151;
+      const gridStep = 0.019;
       const ripples = [];
-      let directionOffset = 0;
-      for (const ring of rings) {
-        for (const direction of angles) {
-          directions[directionOffset++] = direction.x * ring.radius;
-          directions[directionOffset++] = ring.height;
-          directions[directionOffset++] = direction.z * ring.radius;
+      const elevations = new Float32Array(gridWidth * gridHeight);
+
+      function terrain(x, y) {
+        const u = x + 0.066 * Math.sin(5.5 * y - 2.3 * x)
+          + 0.019 * Math.sin(15.1 * y + 7.3 * x);
+        const v = y + 0.063 * Math.sin(4.1 * x + 2.1 * y)
+          + 0.022 * Math.sin(12.7 * x - 5.2 * y);
+        const hill = (cx, cy, sx, sy, height) =>
+          height * Math.exp(-(((u - cx) / sx) ** 2 + ((v - cy) / sy) ** 2));
+
+        return hill(0.06, 0.01, 1.06, 0.65, 0.25)
+          + hill(-0.49, 0.22, 0.43, 0.26, 0.71)
+          + hill(-0.70, 0.05, 0.28, 0.21, 0.31)
+          + hill(0.32, -0.21, 0.35, 0.30, 0.89)
+          + hill(0.61, -0.33, 0.36, 0.21, 0.43)
+          + hill(0.46, 0.31, 0.23, 0.22, 0.44)
+          + hill(-0.29, -0.43, 0.29, 0.21, 0.22)
+          - hill(-0.03, 0.19, 0.15, 0.36, 0.13);
+      }
+
+      function gridX(index) {
+        return (index % gridWidth - (gridWidth - 1) / 2) * gridStep;
+      }
+
+      function gridY(index) {
+        return (Math.floor(index / gridWidth) - (gridHeight - 1) / 2) * gridStep;
+      }
+
+      for (let index = 0; index < elevations.length; index++) {
+        elevations[index] = terrain(gridX(index), gridY(index));
+      }
+
+      function traceContours(level) {
+        // Shared cell edges join the short marching-squares segments into closed paths.
+        const nodes = new Map();
+
+        function crossing(index, vertical) {
+          const key = index * 2 + Number(vertical);
+          let node = nodes.get(key);
+          if (!node) {
+            const next = index + (vertical ? gridWidth : 1);
+            const fraction = (level - elevations[index]) / (elevations[next] - elevations[index]);
+            node = {
+              x: gridX(index) + (vertical ? 0 : fraction * gridStep),
+              y: gridY(index) + (vertical ? fraction * gridStep : 0),
+              neighbors: [],
+              visited: false,
+            };
+            nodes.set(key, node);
+          }
+          return node;
+        }
+
+        function connect(a, b) {
+          a.neighbors.push(b);
+          b.neighbors.push(a);
+        }
+
+        for (let row = 0; row < gridHeight - 1; row++) {
+          for (let col = 0; col < gridWidth - 1; col++) {
+            const top = row * gridWidth + col;
+            const bottom = top + gridWidth;
+            const nw = elevations[top] >= level;
+            const ne = elevations[top + 1] >= level;
+            const se = elevations[bottom + 1] >= level;
+            const sw = elevations[bottom] >= level;
+            if (nw === ne && ne === se && se === sw) continue;
+
+            const edges = [
+              nw !== ne && crossing(top, false),
+              ne !== se && crossing(top + 1, true),
+              sw !== se && crossing(bottom, false),
+              nw !== sw && crossing(top, true),
+            ].filter(Boolean);
+
+            if (edges.length === 2) {
+              connect(edges[0], edges[1]);
+            } else {
+              const middle = (elevations[top] + elevations[top + 1]
+                + elevations[bottom] + elevations[bottom + 1]) / 4 >= level;
+              const offset = middle === nw ? 0 : 1;
+              connect(edges[offset], edges[(offset + 1) % 4]);
+              connect(edges[(offset + 2) % 4], edges[(offset + 3) % 4]);
+            }
+          }
+        }
+
+        const paths = [];
+        for (const start of nodes.values()) {
+          if (start.visited) continue;
+          const path = [];
+          let previous;
+          let node = start;
+          while (node && !node.visited) {
+            node.visited = true;
+            path.push(node.x, node.y);
+            const next = node.neighbors.find((neighbor) => neighbor !== previous);
+            previous = node;
+            node = next;
+          }
+          if (node === start && path.length >= 12) paths.push(path);
+        }
+        return paths;
+      }
+
+      const vertices = [];
+      const contours = [];
+      for (let level = 0; level < 39; level++) {
+        for (const path of traceContours(0.117 + level * 0.032)) {
+          const start = vertices.length;
+          vertices.push(...path);
+          contours.push({ start, end: vertices.length, level });
         }
       }
 
-      let width, height, radius, centerX, centerY, light, shade;
+      const points = new Float32Array(vertices.length);
+      const offsets = new Float32Array(vertices.length);
+      let width, height, scale, centerX, centerY, cosAngle, sinAngle;
       let frame = 0;
       let lastTime = 0;
       let time = 0;
 
-      function draw() {
-        updateRipples();
-        const tilt = 0.29 + Math.sin(time * 0.29) * 0.13;
-        const roll = -0.34 + Math.sin(time * 0.24) * 0.14;
-        const cosTilt = Math.cos(tilt);
-        const sinTilt = Math.sin(tilt);
-        const cosRoll = Math.cos(roll);
-        const sinRoll = Math.sin(roll);
-        let offset = 0;
-
-        for (const ring of rings) {
-          for (const direction of angles) {
-            // Attenuate the waves at the poles so adjacent rings stay continuous.
-            const wave = 0.066 * Math.sin(direction.angle * 3 + ring.latitude * 6 - time * 1.05)
-              + 0.026 * Math.sin(direction.angle * 5 - ring.latitude * 9 + time * 0.72)
-              + 0.043 * Math.sin(direction.angle * 2 - ring.latitude * 4 + time * 0.54);
-            const dx = displacements[offset];
-            const dy = displacements[offset + 1];
-            const dz = displacements[offset + 2];
-            // Smoothly bound the combined displacement from repeated clicks.
-            const limit = 1 / Math.sqrt(1 + (dx * dx + dy * dy + dz * dz) / maxDisplacement ** 2);
-            const distance = 1 + ring.radius * wave;
-            const x = directions[offset] * distance + dx * limit;
-            const y = directions[offset + 1] * distance + dy * limit;
-            const z = directions[offset + 2] * distance + dz * limit;
-            const tiltedY = y * cosTilt - z * sinTilt;
-            const depth = y * sinTilt + z * cosTilt;
-            const perspective = radius / (1 - depth * perspectiveFactor);
-
-            points[offset++] = centerX + (x * cosRoll - tiltedY * sinRoll) * perspective;
-            points[offset++] = centerY + (x * sinRoll + tiltedY * cosRoll) * perspective;
-            points[offset++] = depth;
-          }
-        }
-
-        context.clearRect(0, 0, width, height);
-        strokeSurface(false, shade, 0.66);
-        strokeSurface(true, light, 0.86);
-      }
-
       function updateRipples() {
-        displacements.fill(0);
-        while (ripples.length && time - ripples[0].start >= rippleLifetime) {
-          ripples.shift();
-        }
+        offsets.fill(0);
+        for (let index = ripples.length - 1; index >= 0; index--) {
+          const { start, end, samples } = ripples[index];
+          if (time >= end) {
+            ripples.splice(index, 1);
+            continue;
+          }
 
-        for (const { start, delays, tangents } of ripples) {
           const age = time - start;
-          const strength = 0.041 * Math.exp(-1.37 * age);
-          for (let vertex = 0; vertex < vertexCount; vertex++) {
-            const sinceArrival = age - delays[vertex];
+          const strength = 0.058 * Math.exp(-1.38 * age);
+          for (let vertex = 0; vertex < vertices.length; vertex += 2) {
+            const sample = vertex / 2 * 3;
+            const sinceArrival = age - samples[sample];
             if (sinceArrival <= 0 || sinceArrival >= pulseDuration) continue;
 
             const attack = Math.min(sinceArrival / 0.065, 1);
             const rise = attack ** 2 * (3 - 2 * attack);
             const release = 1 - sinceArrival / pulseDuration;
-            const amplitude = strength * rise * release ** 2;
-            const phase = sinceArrival * fullTurn * 3.5;
-            const radial = -amplitude * Math.sin(phase);
-            // Sideways motion makes the wave visible even near the projected center.
-            const lateral = amplitude * 0.85 * Math.cos(phase);
-            const offset = vertex * 3;
-            displacements[offset] += radial * directions[offset] + lateral * tangents[offset];
-            displacements[offset + 1] += radial * directions[offset + 1] + lateral * tangents[offset + 1];
-            displacements[offset + 2] += radial * directions[offset + 2] + lateral * tangents[offset + 2];
+            const displacement = strength * rise * release ** 2
+              * Math.sin(sinceArrival * fullTurn * 3.4);
+            offsets[vertex] += displacement * samples[sample + 1];
+            offsets[vertex + 1] += displacement * samples[sample + 2];
           }
         }
       }
 
-      function surfaceDirection(x, y) {
-        let closestDepth = -Infinity;
-        let hit;
-
-        function testTriangle(a, b, c) {
-          const ax = points[a], ay = points[a + 1];
-          const bx = points[b], by = points[b + 1];
-          const cx = points[c], cy = points[c + 1];
-          if (x < Math.min(ax, bx, cx) || x > Math.max(ax, bx, cx) ||
-              y < Math.min(ay, by, cy) || y > Math.max(ay, by, cy)) return;
-
-          const area = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
-          if (Math.abs(area) < 0.00001) return;
-
-          const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / area;
-          const v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / area;
-          const w = 1 - u - v;
-          if (Math.min(u, v, w) < -0.00001) return;
-
-          // Undo foreshortening before interpolating depth and the spherical direction.
-          const wa = u / (1 - points[a + 2] * perspectiveFactor);
-          const wb = v / (1 - points[b + 2] * perspectiveFactor);
-          const wc = w / (1 - points[c + 2] * perspectiveFactor);
-          const depth = (wa * points[a + 2] + wb * points[b + 2] + wc * points[c + 2]) / (wa + wb + wc);
-          if (depth <= closestDepth) return;
-
-          closestDepth = depth;
-          const dx = wa * directions[a] + wb * directions[b] + wc * directions[c];
-          const dy = wa * directions[a + 1] + wb * directions[b + 1] + wc * directions[c + 1];
-          const dz = wa * directions[a + 2] + wb * directions[b + 2] + wc * directions[c + 2];
-          const length = Math.hypot(dx, dy, dz);
-          hit = [dx / length, dy / length, dz / length];
+      function draw() {
+        updateRipples();
+        for (let index = 0; index < vertices.length; index += 2) {
+          const x = vertices[index], y = vertices[index + 1];
+          const dx = offsets[index], dy = offsets[index + 1];
+          const limit = 1 / Math.sqrt(1 + (dx * dx + dy * dy) / maxDisplacement ** 2);
+          const u = x + dx * limit + 0.009 * Math.sin(3.2 * y + 2.6 * x - time * 0.77);
+          const v = y + dy * limit + 0.011 * Math.sin(4.7 * x - 2.8 * y - time * 0.57);
+          points[index] = centerX + (u * cosAngle - v * sinAngle) * scale;
+          points[index + 1] = centerY + (u * sinAngle + v * cosAngle) * scale;
         }
 
-        const stride = pointCount * 3;
-        for (let ring = 0; ring < rings.length - 1; ring++) {
-          const start = ring * stride;
-          for (let point = 0; point < pointCount; point++) {
-            const a = start + point * 3;
-            const b = start + ((point + 1) % pointCount) * 3;
-            testTriangle(a, b, a + stride);
-            testTriangle(b, b + stride, a + stride);
+        context.clearRect(0, 0, width, height);
+        context.lineJoin = "round";
+        strokeContours(false, "rgba(48, 51, 47, 0.59)", 0.65);
+        strokeContours(true, "rgba(48, 51, 47, 0.85)", 1.03);
+      }
+
+      function strokeContours(accent, color, lineWidth) {
+        context.beginPath();
+        context.strokeStyle = color;
+        context.lineWidth = lineWidth;
+        for (const contour of contours) {
+          if ((contour.level % 5 === 0) !== accent) continue;
+          if (scale < 175 && !accent && contour.level % 2 !== 0) continue;
+          context.moveTo(points[contour.start], points[contour.start + 1]);
+          for (let index = contour.start + 2; index < contour.end; index += 2) {
+            context.lineTo(points[index], points[index + 1]);
+          }
+          context.closePath();
+        }
+        context.stroke();
+      }
+
+      function insideRelief(x, y) {
+        let inside = false;
+        for (const { start, end, level } of contours) {
+          if (level !== 0) break;
+          let previous = end - 2;
+          for (let index = start; index < end; index += 2) {
+            const ax = points[previous], ay = points[previous + 1];
+            const bx = points[index], by = points[index + 1];
+            if ((ay > y) !== (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) {
+              inside = !inside;
+            }
+            previous = index;
           }
         }
-        return hit;
+        return inside;
       }
 
       function addRipple(event) {
         if (reducedMotion.matches || ripples.length >= maxRipples) return;
         const bounds = canvas.getBoundingClientRect();
-        const hit = surfaceDirection(event.clientX - bounds.left, event.clientY - bounds.top);
-        if (!hit) return;
+        const x = event.clientX - bounds.left;
+        const y = event.clientY - bounds.top;
+        if (!insideRelief(x, y)) return;
 
-        const [x, y, z] = hit;
-        const delays = new Float32Array(vertexCount);
-        const tangents = new Float32Array(points.length);
-        for (let vertex = 0; vertex < vertexCount; vertex++) {
-          const offset = vertex * 3;
-          const dx = directions[offset], dy = directions[offset + 1], dz = directions[offset + 2];
-          const dot = Math.max(-1, Math.min(1, x * dx + y * dy + z * dz));
-          delays[vertex] = Math.acos(dot) / waveSpeed;
-          // Fade the tangent near the impact and its antipode, where it has no unique direction.
-          const scale = 1 / Math.sqrt(1 - dot * dot + 0.12 ** 2);
-          tangents[offset] = (dot * dx - x) * scale;
-          tangents[offset + 1] = (dot * dy - y) * scale;
-          tangents[offset + 2] = (dot * dz - z) * scale;
+        const u = ((x - centerX) * cosAngle + (y - centerY) * sinAngle) / scale;
+        const v = (-(x - centerX) * sinAngle + (y - centerY) * cosAngle) / scale;
+        const samples = new Float32Array(vertices.length / 2 * 3);
+        let lastArrival = 0;
+        for (let index = 0; index < points.length; index += 2) {
+          const screenX = (points[index] - centerX) / scale;
+          const screenY = (points[index + 1] - centerY) / scale;
+          const dx = screenX * cosAngle + screenY * sinAngle - u;
+          const dy = -screenX * sinAngle + screenY * cosAngle - v;
+          const distance = Math.hypot(dx, dy);
+          const arrival = distance / waveSpeed;
+          const inverseLength = 1 / Math.hypot(distance, 0.09);
+          const sample = index / 2 * 3;
+          samples[sample] = arrival;
+          samples[sample + 1] = dx * inverseLength;
+          samples[sample + 2] = dy * inverseLength;
+          lastArrival = Math.max(lastArrival, arrival);
         }
-        ripples.push({ start: time, delays, tangents });
-      }
-
-      function strokeSurface(front, color, lineWidth) {
-        context.beginPath();
-        context.strokeStyle = color;
-        context.lineWidth = lineWidth;
-        context.lineJoin = "round";
-        context.lineCap = "round";
-
-        const stride = pointCount * 3;
-        for (let ring = 1; ring <= ringCount; ring++) {
-          const start = ring * stride;
-          let previous = start + stride - 3;
-          let drawing = false;
-
-          for (let current = start; current < start + stride; current += 3) {
-            const depth = points[previous + 2] + points[current + 2];
-            if ((depth >= 0) === front) {
-              if (!drawing) context.moveTo(points[previous], points[previous + 1]);
-              context.lineTo(points[current], points[current + 1]);
-              drawing = true;
-            } else {
-              drawing = false;
-            }
-            previous = current;
-          }
-        }
-        context.stroke();
+        ripples.push({ start: time, end: time + lastArrival + pulseDuration, samples });
       }
 
       function resize() {
@@ -269,24 +315,22 @@
         canvas.width = Math.round(width * density);
         canvas.height = Math.round(height * density);
         context.setTransform(density, 0, 0, density, 0, 0);
-        centerX = width * 0.5;
-        centerY = height * 0.49;
-        radius = Math.min(width * 0.365, height * 0.323, 420);
+        const portrait = Math.max(0, Math.min(1, (1.1 - width / height) / 0.6));
+        const angle = 0.04 - 0.62 * portrait;
+        cosAngle = Math.cos(angle);
+        sinAngle = Math.sin(angle);
+        centerX = width * (0.577 - 0.054 * portrait);
+        centerY = height * (0.50 - 0.022 * portrait);
 
-        const gradient = () => context.createLinearGradient(
-          centerX - radius * 0.7, centerY - radius,
-          centerX + radius * 0.72, centerY + radius
-        );
-
-        light = gradient();
-        light.addColorStop(0, "rgba(255, 227, 203, 0.93)");
-        light.addColorStop(0.35, "rgba(255, 174, 143, 0.86)");
-        light.addColorStop(0.68, "rgba(224, 111, 116, 0.77)");
-        light.addColorStop(1, "rgba(171, 106, 170, 0.55)");
-
-        shade = gradient();
-        shade.addColorStop(0, "rgba(235, 155, 151, 0.25)");
-        shade.addColorStop(1, "rgba(166, 112, 175, 0.12)");
+        let halfWidth = 0;
+        let halfHeight = 0;
+        for (let index = 0; index < vertices.length; index += 2) {
+          const x = vertices[index], y = vertices[index + 1];
+          halfWidth = Math.max(halfWidth, Math.abs(x * cosAngle - y * sinAngle));
+          halfHeight = Math.max(halfHeight, Math.abs(x * sinAngle + y * cosAngle));
+        }
+        scale = Math.min(width * (0.284 + 0.123 * portrait) / halfWidth,
+          height * (0.35 + 0.02 * portrait) / halfHeight, 420);
         draw();
       }
 
