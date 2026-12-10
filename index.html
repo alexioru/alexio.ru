@@ -36,7 +36,7 @@
   </style>
 </head>
 <body>
-  <canvas></canvas>
+  <canvas role="img" aria-label="Абстрактная сфера из волнистых линий"></canvas>
   <script>
     (() => {
       const canvas = document.querySelector("canvas");
@@ -64,90 +64,10 @@
       const pulseDuration = 0.76;
       const rippleLifetime = Math.PI / waveSpeed + pulseDuration;
       const maxRipples = 16;
-      const maxDisplacement = 0.065;
-      const skullProfile = [
-        [0.00, -0.07, 0, 0], [0.025, -0.045, 0.23, 0.25],
-        [0.06, -0.04, 0.43, 0.42], [0.12, -0.05, 0.61, 0.63],
-        [0.20, -0.06, 0.76, 0.78], [0.29, -0.065, 0.81, 0.82],
-        [0.38, -0.052, 0.81, 0.81], [0.46, -0.047, 0.77, 0.76],
-        [0.53, -0.045, 0.73, 0.71], [0.61, -0.045, 0.70, 0.66],
-        [0.70, -0.05, 0.64, 0.62], [0.78, -0.046, 0.60, 0.57],
-        [0.85, -0.035, 0.51, 0.47], [0.92, -0.02, 0.35, 0.35],
-        [0.965, -0.005, 0.26, 0.24], [0.987, 0.012, 0.16, 0.12],
-        [1.00, 0.022, 0, 0],
-      ];
-
-      function crossSection(height) {
-        const index = Math.max(0, skullProfile.findIndex(([level]) => level >= height) - 1);
-        const previous = skullProfile[Math.max(0, index - 1)];
-        const start = skullProfile[index];
-        const end = skullProfile[index + 1];
-        const next = skullProfile[Math.min(index + 2, skullProfile.length - 1)];
-        const span = end[0] - start[0];
-        const t = (height - start[0]) / span;
-        const blend = t * t * (3 - 2 * t);
-
-        return start.slice(1).map((value, dimension) => {
-          const axis = dimension + 1;
-          const slope = (end[axis] - value) / span;
-          const before = index === 0 ? slope : (value - previous[axis]) / (start[0] - previous[0]);
-          const after = next === end ? slope : (next[axis] - end[axis]) / (next[0] - end[0]);
-          const tangent = (a, b) => a * b > 0 ? 2 * a * b / (a + b) : 0;
-          return value + (end[axis] - value) * blend
-            + span * t * (1 - t) * (tangent(before, slope) * (1 - t) - tangent(slope, after) * t);
-        });
-      }
-
-      function bump(x, y, centerX, centerY, spreadX, spreadY) {
-        return Math.exp(-(((x - centerX) / spreadX) ** 2 + ((y - centerY) / spreadY) ** 2));
-      }
-
-      function sculptHead(height, section, direction) {
-        const [center, breadth, depth] = section;
-        const { x: across, z: forward, angle } = direction;
-        const ear = bump(forward, height, -0.09, 0.54, 0.20, 0.074);
-        const tragus = bump(forward, height, 0.08, 0.53, 0.11, 0.034);
-        const x = center + across * (breadth + 0.126 * ear - 0.045 * tragus);
-        const y = (height - 0.5) * 2.26 + 0.036 * ear;
-        const jaw = bump(0, height, 0, 0.84, 1, 0.19) * 0.24;
-        const baseDepth = depth * forward - 0.18 + jaw;
-        if (forward <= 0) return [x, y, baseDepth];
-
-        const side = Math.abs(x - 0.01);
-        const eyeHeight = 0.468 + x * 0.016;
-        const brow = bump(side, height, 0.33, eyeHeight - 0.057, 0.25, 0.040);
-        const socket = bump(side, height, 0.34, eyeHeight, 0.24, 0.055);
-        const eyelid = bump(side, height, 0.33, eyeHeight + 0.014, 0.13, 0.028);
-        const cheek = bump(side, height, 0.46, 0.554, 0.23, 0.077);
-        const bridge = bump(x, height, 0.035, 0.482, 0.11, 0.102);
-        const nose = bump(x, height, 0.04, 0.575, 0.19, 0.061);
-        const noseWing = bump(side, height, 0.16, 0.596, 0.14, 0.041);
-        const nostril = bump(Math.abs(x - 0.04), height, 0.13, 0.605, 0.065, 0.017);
-        const mouthHeight = 0.713 - 0.042 * (Math.min(side, 0.34) / 0.34) ** 2;
-        const upperLip = bump(x, height, 0.05, mouthHeight - 0.033, 0.36, 0.036);
-        const lowerLip = bump(x, height, 0.05, mouthHeight + 0.033, 0.32, 0.030);
-        const chin = bump(x, height, 0.027, 0.86, 0.34, 0.074);
-        const beard = bump(x, height, 0.02, 0.802, 0.49, 0.134);
-        const hairline = 0.225 + 0.071 * (x + 0.23) ** 2 + 0.031 * x;
-        const hair = bump(x, height, -0.23, 0.16, 0.72, 0.104)
-          * (1 + 0.19 * Math.sin(angle * 10 + height * 16));
-        const hairEdge = bump(x, height, -0.18, hairline, 0.72, 0.039);
-        const cap = Math.min(1, height / 0.065, (1 - height) / 0.065);
-        const face = forward ** 1.25 * cap;
-
-        const relief = 0.16 * brow - 0.20 * socket + 0.085 * eyelid + 0.14 * cheek + 0.16 * bridge
-          + 0.34 * nose + 0.13 * noseWing - 0.068 * nostril + 0.25 * upperLip + 0.18 * lowerLip
-          + 0.24 * chin + 0.072 * beard + 0.18 * hair + 0.068 * hairEdge;
-        const bend = 0.13 * socket - 0.072 * brow - 0.050 * nose - 0.032 * bridge
-          + 0.062 * cheek - 0.026 * upperLip + 0.048 * lowerLip - 0.051 * hairEdge - 0.094 * hair;
-
-        return [x, y + bend * face, baseDepth + relief * face];
-      }
-
+      const maxDisplacement = 0.085;
       const rings = Array.from({ length: ringCount + 2 }, (_, index) => {
         const latitude = index * Math.PI / (ringCount + 1);
-        const height = -Math.cos(latitude);
-        return { latitude, radius: Math.sin(latitude), height, section: crossSection((height + 1) / 2) };
+        return { latitude, radius: Math.sin(latitude), height: Math.cos(latitude) };
       });
       const angles = Array.from({ length: pointCount }, (_, index) => {
         const angle = index * fullTurn / pointCount;
@@ -156,18 +76,14 @@
       const vertexCount = rings.length * pointCount;
       const points = new Float32Array(vertexCount * 3);
       const directions = new Float32Array(points.length);
-      const model = new Float32Array(points.length);
       const displacements = new Float32Array(points.length);
       const ripples = [];
-      let modelOffset = 0;
+      let directionOffset = 0;
       for (const ring of rings) {
         for (const direction of angles) {
-          directions[modelOffset] = direction.x * ring.radius;
-          directions[modelOffset + 1] = ring.height;
-          directions[modelOffset + 2] = direction.z * ring.radius;
-          const point = sculptHead((ring.height + 1) / 2, ring.section, direction);
-          model.set(point, modelOffset);
-          modelOffset += 3;
+          directions[directionOffset++] = direction.x * ring.radius;
+          directions[directionOffset++] = ring.height;
+          directions[directionOffset++] = direction.z * ring.radius;
         }
       }
 
@@ -178,45 +94,41 @@
 
       function draw() {
         updateRipples();
-        const tilt = 0.035 + Math.sin(time * 0.29) * 0.032;
-        const roll = -0.098 + Math.sin(time * 0.24) * 0.024;
-        const turn = 0.82 + Math.sin(time * 0.31) * 0.18;
+        const tilt = 0.29 + Math.sin(time * 0.29) * 0.13;
+        const roll = -0.34 + Math.sin(time * 0.24) * 0.14;
         const cosTilt = Math.cos(tilt);
         const sinTilt = Math.sin(tilt);
         const cosRoll = Math.cos(roll);
         const sinRoll = Math.sin(roll);
-        const cosTurn = Math.cos(turn);
-        const sinTurn = Math.sin(turn);
         let offset = 0;
 
         for (const ring of rings) {
           for (const direction of angles) {
             // Attenuate the waves at the poles so adjacent rings stay continuous.
-            const wave = ring.radius * (0.017 * Math.sin(direction.angle * 3 + ring.latitude * 6 - time * 1.05)
-              + 0.007 * Math.sin(direction.angle * 5 - ring.latitude * 9 + time * 0.72)
-              + 0.010 * Math.sin(direction.angle * 2 - ring.latitude * 4 + time * 0.54));
+            const wave = 0.066 * Math.sin(direction.angle * 3 + ring.latitude * 6 - time * 1.05)
+              + 0.026 * Math.sin(direction.angle * 5 - ring.latitude * 9 + time * 0.72)
+              + 0.043 * Math.sin(direction.angle * 2 - ring.latitude * 4 + time * 0.54);
             const dx = displacements[offset];
             const dy = displacements[offset + 1];
             const dz = displacements[offset + 2];
             // Smoothly bound the combined displacement from repeated clicks.
             const limit = 1 / Math.sqrt(1 + (dx * dx + dy * dy + dz * dz) / maxDisplacement ** 2);
-            const x = model[offset] + directions[offset] * wave + dx * limit;
-            const y = model[offset + 1] + directions[offset + 1] * wave + dy * limit;
-            const z = model[offset + 2] + directions[offset + 2] * wave + dz * limit;
-            const turnedX = x * cosTurn + z * sinTurn;
-            const turnedZ = z * cosTurn - x * sinTurn;
-            const tiltedY = y * cosTilt - turnedZ * sinTilt;
-            const depth = y * sinTilt + turnedZ * cosTilt;
+            const distance = 1 + ring.radius * wave;
+            const x = directions[offset] * distance + dx * limit;
+            const y = directions[offset + 1] * distance + dy * limit;
+            const z = directions[offset + 2] * distance + dz * limit;
+            const tiltedY = y * cosTilt - z * sinTilt;
+            const depth = y * sinTilt + z * cosTilt;
             const perspective = radius / (1 - depth * perspectiveFactor);
 
-            points[offset++] = centerX + (turnedX * cosRoll - tiltedY * sinRoll) * perspective;
-            points[offset++] = centerY + (turnedX * sinRoll + tiltedY * cosRoll) * perspective;
+            points[offset++] = centerX + (x * cosRoll - tiltedY * sinRoll) * perspective;
+            points[offset++] = centerY + (x * sinRoll + tiltedY * cosRoll) * perspective;
             points[offset++] = depth;
           }
         }
 
         context.clearRect(0, 0, width, height);
-        strokeSurface(false, shade, 0.63);
+        strokeSurface(false, shade, 0.66);
         strokeSurface(true, light, 0.86);
       }
 
@@ -228,7 +140,7 @@
 
         for (const { start, delays, tangents } of ripples) {
           const age = time - start;
-          const strength = 0.036 * Math.exp(-1.37 * age);
+          const strength = 0.041 * Math.exp(-1.37 * age);
           for (let vertex = 0; vertex < vertexCount; vertex++) {
             const sinceArrival = age - delays[vertex];
             if (sinceArrival <= 0 || sinceArrival >= pulseDuration) continue;
@@ -329,19 +241,19 @@
         const stride = pointCount * 3;
         for (let ring = 1; ring <= ringCount; ring++) {
           const start = ring * stride;
-          let left = start;
-          let right = start;
-          for (let point = start + 3; point < start + stride; point += 3) {
-            if (points[point] < points[left]) left = point;
-            if (points[point] > points[right]) right = point;
-          }
+          let previous = start + stride - 3;
+          let drawing = false;
 
-          let current = front ? right : left;
-          const end = front ? left : right;
-          context.moveTo(points[current], points[current + 1]);
-          while (current !== end) {
-            current = current + 3 === start + stride ? start : current + 3;
-            context.lineTo(points[current], points[current + 1]);
+          for (let current = start; current < start + stride; current += 3) {
+            const depth = points[previous + 2] + points[current + 2];
+            if ((depth >= 0) === front) {
+              if (!drawing) context.moveTo(points[previous], points[previous + 1]);
+              context.lineTo(points[current], points[current + 1]);
+              drawing = true;
+            } else {
+              drawing = false;
+            }
+            previous = current;
           }
         }
         context.stroke();
@@ -354,9 +266,9 @@
         canvas.width = Math.round(width * density);
         canvas.height = Math.round(height * density);
         context.setTransform(density, 0, 0, density, 0, 0);
+        centerX = width * 0.5;
         centerY = height * 0.49;
-        radius = Math.min(width * 0.405, height * 0.298, 390);
-        centerX = width * 0.5 + radius * 0.10;
+        radius = Math.min(width * 0.365, height * 0.323, 420);
 
         const gradient = () => context.createLinearGradient(
           centerX - radius * 0.7, centerY - radius,
@@ -368,8 +280,8 @@
         light.addColorStop(1, "rgba(48, 57, 48, 0.66)");
 
         shade = gradient();
-        shade.addColorStop(0, "rgba(48, 57, 48, 0.14)");
-        shade.addColorStop(1, "rgba(48, 57, 48, 0.075)");
+        shade.addColorStop(0, "rgba(48, 57, 48, 0.22)");
+        shade.addColorStop(1, "rgba(48, 57, 48, 0.12)");
         draw();
       }
 
