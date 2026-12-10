@@ -34,6 +34,7 @@
       inset: 0;
       width: 100%;
       height: 100%;
+      touch-action: manipulation;
     }
   </style>
 </head>
@@ -61,21 +62,41 @@
       const ringCount = 49;
       const pointCount = 144;
       const fullTurn = Math.PI * 2;
-      const rings = Array.from({ length: ringCount }, (_, index) => {
-        const latitude = (index + 1) * Math.PI / (ringCount + 1);
+      const perspectiveFactor = 0.13;
+      const waveSpeed = 2.05;
+      const pulseDuration = 0.76;
+      const rippleLifetime = Math.PI / waveSpeed + pulseDuration;
+      const maxRipples = 16;
+      const maxDisplacement = 0.085;
+      const rings = Array.from({ length: ringCount + 2 }, (_, index) => {
+        const latitude = index * Math.PI / (ringCount + 1);
         return { latitude, radius: Math.sin(latitude), height: Math.cos(latitude) };
       });
       const angles = Array.from({ length: pointCount }, (_, index) => {
         const angle = index * fullTurn / pointCount;
         return { angle, x: Math.cos(angle), z: Math.sin(angle) };
       });
-      const points = new Float32Array(ringCount * pointCount * 3);
+      const vertexCount = rings.length * pointCount;
+      const points = new Float32Array(vertexCount * 3);
+      const directions = new Float32Array(points.length);
+      const displacements = new Float32Array(points.length);
+      const ripples = [];
+      let directionOffset = 0;
+      for (const ring of rings) {
+        for (const direction of angles) {
+          directions[directionOffset++] = direction.x * ring.radius;
+          directions[directionOffset++] = ring.height;
+          directions[directionOffset++] = direction.z * ring.radius;
+        }
+      }
+
       let width, height, radius, centerX, centerY, light, shade;
       let frame = 0;
       let lastTime = 0;
       let time = 0;
 
       function draw() {
+        updateRipples();
         const tilt = 0.29 + Math.sin(time * 0.29) * 0.13;
         const roll = -0.34 + Math.sin(time * 0.24) * 0.14;
         const cosTilt = Math.cos(tilt);
@@ -90,13 +111,18 @@
             const wave = 0.066 * Math.sin(direction.angle * 3 + ring.latitude * 6 - time * 1.05)
               + 0.026 * Math.sin(direction.angle * 5 - ring.latitude * 9 + time * 0.72)
               + 0.043 * Math.sin(direction.angle * 2 - ring.latitude * 4 + time * 0.54);
+            const dx = displacements[offset];
+            const dy = displacements[offset + 1];
+            const dz = displacements[offset + 2];
+            // Smoothly bound the combined displacement from repeated clicks.
+            const limit = 1 / Math.sqrt(1 + (dx * dx + dy * dy + dz * dz) / maxDisplacement ** 2);
             const distance = 1 + ring.radius * wave;
-            const x = direction.x * ring.radius * distance;
-            const y = ring.height * distance;
-            const z = direction.z * ring.radius * distance;
+            const x = directions[offset] * distance + dx * limit;
+            const y = directions[offset + 1] * distance + dy * limit;
+            const z = directions[offset + 2] * distance + dz * limit;
             const tiltedY = y * cosTilt - z * sinTilt;
             const depth = y * sinTilt + z * cosTilt;
-            const perspective = radius / (1 - depth * 0.13);
+            const perspective = radius / (1 - depth * perspectiveFactor);
 
             points[offset++] = centerX + (x * cosRoll - tiltedY * sinRoll) * perspective;
             points[offset++] = centerY + (x * sinRoll + tiltedY * cosRoll) * perspective;
@@ -109,6 +135,105 @@
         strokeSurface(true, light, 0.86);
       }
 
+      function updateRipples() {
+        displacements.fill(0);
+        while (ripples.length && time - ripples[0].start >= rippleLifetime) {
+          ripples.shift();
+        }
+
+        for (const { start, delays, tangents } of ripples) {
+          const age = time - start;
+          const strength = 0.041 * Math.exp(-1.37 * age);
+          for (let vertex = 0; vertex < vertexCount; vertex++) {
+            const sinceArrival = age - delays[vertex];
+            if (sinceArrival <= 0 || sinceArrival >= pulseDuration) continue;
+
+            const attack = Math.min(sinceArrival / 0.065, 1);
+            const rise = attack ** 2 * (3 - 2 * attack);
+            const release = 1 - sinceArrival / pulseDuration;
+            const amplitude = strength * rise * release ** 2;
+            const phase = sinceArrival * fullTurn * 3.5;
+            const radial = -amplitude * Math.sin(phase);
+            // Sideways motion makes the wave visible even near the projected center.
+            const lateral = amplitude * 0.85 * Math.cos(phase);
+            const offset = vertex * 3;
+            displacements[offset] += radial * directions[offset] + lateral * tangents[offset];
+            displacements[offset + 1] += radial * directions[offset + 1] + lateral * tangents[offset + 1];
+            displacements[offset + 2] += radial * directions[offset + 2] + lateral * tangents[offset + 2];
+          }
+        }
+      }
+
+      function surfaceDirection(x, y) {
+        let closestDepth = -Infinity;
+        let hit;
+
+        function testTriangle(a, b, c) {
+          const ax = points[a], ay = points[a + 1];
+          const bx = points[b], by = points[b + 1];
+          const cx = points[c], cy = points[c + 1];
+          if (x < Math.min(ax, bx, cx) || x > Math.max(ax, bx, cx) ||
+              y < Math.min(ay, by, cy) || y > Math.max(ay, by, cy)) return;
+
+          const area = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+          if (Math.abs(area) < 0.00001) return;
+
+          const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / area;
+          const v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / area;
+          const w = 1 - u - v;
+          if (Math.min(u, v, w) < -0.00001) return;
+
+          // Undo foreshortening before interpolating depth and the spherical direction.
+          const wa = u / (1 - points[a + 2] * perspectiveFactor);
+          const wb = v / (1 - points[b + 2] * perspectiveFactor);
+          const wc = w / (1 - points[c + 2] * perspectiveFactor);
+          const depth = (wa * points[a + 2] + wb * points[b + 2] + wc * points[c + 2]) / (wa + wb + wc);
+          if (depth <= closestDepth) return;
+
+          closestDepth = depth;
+          const dx = wa * directions[a] + wb * directions[b] + wc * directions[c];
+          const dy = wa * directions[a + 1] + wb * directions[b + 1] + wc * directions[c + 1];
+          const dz = wa * directions[a + 2] + wb * directions[b + 2] + wc * directions[c + 2];
+          const length = Math.hypot(dx, dy, dz);
+          hit = [dx / length, dy / length, dz / length];
+        }
+
+        const stride = pointCount * 3;
+        for (let ring = 0; ring < rings.length - 1; ring++) {
+          const start = ring * stride;
+          for (let point = 0; point < pointCount; point++) {
+            const a = start + point * 3;
+            const b = start + ((point + 1) % pointCount) * 3;
+            testTriangle(a, b, a + stride);
+            testTriangle(b, b + stride, a + stride);
+          }
+        }
+        return hit;
+      }
+
+      function addRipple(event) {
+        if (reducedMotion.matches || ripples.length >= maxRipples) return;
+        const bounds = canvas.getBoundingClientRect();
+        const hit = surfaceDirection(event.clientX - bounds.left, event.clientY - bounds.top);
+        if (!hit) return;
+
+        const [x, y, z] = hit;
+        const delays = new Float32Array(vertexCount);
+        const tangents = new Float32Array(points.length);
+        for (let vertex = 0; vertex < vertexCount; vertex++) {
+          const offset = vertex * 3;
+          const dx = directions[offset], dy = directions[offset + 1], dz = directions[offset + 2];
+          const dot = Math.max(-1, Math.min(1, x * dx + y * dy + z * dz));
+          delays[vertex] = Math.acos(dot) / waveSpeed;
+          // Fade the tangent near the impact and its antipode, where it has no unique direction.
+          const scale = 1 / Math.sqrt(1 - dot * dot + 0.12 ** 2);
+          tangents[offset] = (dot * dx - x) * scale;
+          tangents[offset + 1] = (dot * dy - y) * scale;
+          tangents[offset + 2] = (dot * dz - z) * scale;
+        }
+        ripples.push({ start: time, delays, tangents });
+      }
+
       function strokeSurface(front, color, lineWidth) {
         context.beginPath();
         context.strokeStyle = color;
@@ -117,7 +242,7 @@
         context.lineCap = "round";
 
         const stride = pointCount * 3;
-        for (let ring = 0; ring < ringCount; ring++) {
+        for (let ring = 1; ring <= ringCount; ring++) {
           const start = ring * stride;
           let previous = start + stride - 3;
           let drawing = false;
@@ -175,11 +300,15 @@
       function syncMotion() {
         cancelAnimationFrame(frame);
         lastTime = 0;
-        if (!reducedMotion.matches && !document.hidden) {
+        if (reducedMotion.matches) {
+          ripples.length = 0;
+          draw();
+        } else if (!document.hidden) {
           frame = requestAnimationFrame(animate);
         }
       }
 
+      canvas.addEventListener("click", addRipple);
       window.addEventListener("resize", resize);
       document.addEventListener("visibilitychange", syncMotion);
       reducedMotion.addEventListener("change", syncMotion);
