@@ -1,190 +1,191 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Личная страница alexio.ru. Сайт находится в разработке.">
-    <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#0b1018" media="(prefers-color-scheme: dark)">
-    <meta property="og:type" content="website">
-    <meta property="og:locale" content="ru_RU">
-    <meta property="og:title" content="alexio.ru">
-    <meta property="og:description" content="Личная страница alexio.ru. Сайт находится в разработке.">
-    <meta property="og:url" content="https://alexio.ru/">
-    <title>alexio.ru</title>
-    <style>
-        :root {
-            color-scheme: light dark;
-            --background: #f5f7fb;
-            --text: #111827;
-            --muted: #5b6472;
-            --line: rgba(17, 24, 39, 0.14);
-            --accent: #0f766e;
-            --accent-strong: #0b5f59;
-        }
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100e13">
+  <link rel="icon" href="data:,">
+  <title>alexio.ru</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
 
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --background: #0b1018;
-                --text: #f4f7fb;
-                --muted: #a8b3c3;
-                --line: rgba(226, 232, 240, 0.16);
-                --accent: #48d6c7;
-                --accent-strong: #9ae6dc;
-            }
-        }
+    body {
+      background:
+        radial-gradient(ellipse at 60% 39%, #2c1c23 0%, transparent 58%),
+        radial-gradient(ellipse at 23% 69%, #211a2a 0%, transparent 63%),
+        #100e13;
+    }
 
-        * {
-            box-sizing: border-box;
-        }
+    body::before {
+      position: fixed;
+      inset: 0;
+      background: var(--grain);
+      pointer-events: none;
+      content: "";
+    }
 
-        html {
-            min-height: 100%;
-        }
-
-        body {
-            min-height: 100vh;
-            min-height: 100svh;
-            margin: 0;
-            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-            color: var(--text);
-            background:
-                linear-gradient(var(--line) 1px, transparent 1px),
-                linear-gradient(90deg, var(--line) 1px, transparent 1px),
-                var(--background);
-            background-size: 42px 42px;
-        }
-
-        body::before {
-            position: fixed;
-            inset: 0;
-            z-index: -1;
-            pointer-events: none;
-            content: "";
-            background:
-                linear-gradient(120deg, rgba(15, 118, 110, 0.12), transparent 34%),
-                linear-gradient(135deg, rgba(245, 247, 251, 0.88), rgba(245, 247, 251, 0.34));
-        }
-
-        @media (prefers-color-scheme: dark) {
-            body::before {
-                background:
-                    linear-gradient(120deg, rgba(72, 214, 199, 0.12), transparent 34%),
-                    linear-gradient(135deg, rgba(11, 16, 24, 0.92), rgba(11, 16, 24, 0.5));
-            }
-        }
-
-        main {
-            display: grid;
-            min-height: 100vh;
-            min-height: 100svh;
-            place-items: center;
-            padding: 32px 20px;
-        }
-
-        .content {
-            width: min(100%, 760px);
-            padding: clamp(28px, 7vw, 64px) 0;
-            border-top: 1px solid var(--line);
-            border-bottom: 1px solid var(--line);
-        }
-
-        .status {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            margin: 0 0 24px;
-            color: var(--accent-strong);
-            font-size: 14px;
-            font-weight: 700;
-            letter-spacing: 0;
-            text-transform: uppercase;
-        }
-
-        .status::before {
-            width: 9px;
-            height: 9px;
-            border-radius: 50%;
-            content: "";
-            background: var(--accent);
-            box-shadow: 0 0 0 6px rgba(15, 118, 110, 0.12);
-        }
-
-        h1 {
-            margin: 0;
-            font-size: clamp(44px, 9vw, 88px);
-            line-height: 0.96;
-            letter-spacing: 0;
-        }
-
-        .lead {
-            max-width: 560px;
-            margin: 28px 0 0;
-            color: var(--muted);
-            font-size: clamp(18px, 3vw, 24px);
-            line-height: 1.5;
-        }
-
-        .meta {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px 20px;
-            margin: 42px 0 0;
-            padding-top: 22px;
-            border-top: 1px solid var(--line);
-            color: var(--muted);
-            font-size: 14px;
-            line-height: 1.4;
-        }
-
-        .meta span {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            min-width: 0;
-        }
-
-        .meta span::before {
-            width: 4px;
-            height: 4px;
-            border-radius: 50%;
-            content: "";
-            background: var(--accent);
-        }
-
-        @media (max-width: 520px) {
-            main {
-                place-items: stretch;
-                padding: 18px;
-            }
-
-            .content {
-                align-self: center;
-                padding: 28px;
-            }
-
-            .lead {
-                margin-top: 22px;
-            }
-
-            .meta {
-                margin-top: 32px;
-            }
-        }
-    </style>
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
 </head>
 <body>
-    <main>
-        <section class="content" aria-label="Статус сайта">
-            <p class="status">Сайт в разработке</p>
-            <h1>alexio.ru</h1>
-            <p class="lead">Личная страница готовится к запуску. Сейчас здесь временная заглушка, домен подключен и работает.</p>
-            <div class="meta" aria-label="Информация о сайте">
-                <span>GitHub Pages</span>
-                <span>Без внешних скриптов</span>
-                <span>Без публичных контактов</span>
-            </div>
-        </section>
-    </main>
+  <canvas role="img" aria-label="Абстрактная сфера из волнистых линий"></canvas>
+  <script>
+    (() => {
+      const canvas = document.querySelector("canvas");
+      const context = canvas.getContext("2d");
+      if (!context) return;
+
+      const grain = document.createElement("canvas");
+      grain.width = grain.height = 192;
+      const grainContext = grain.getContext("2d");
+      const noise = grainContext.createImageData(grain.width, grain.height);
+      for (let i = 0; i < noise.data.length; i += 4) {
+        const shade = Math.random() < 0.5 ? 0 : 255;
+        noise.data[i] = noise.data[i + 1] = noise.data[i + 2] = shade;
+        noise.data[i + 3] = Math.random() * 12;
+      }
+      grainContext.putImageData(noise, 0, 0);
+      document.body.style.setProperty("--grain", `url("${grain.toDataURL()}")`);
+
+      const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      const ringCount = 49;
+      const pointCount = 144;
+      const fullTurn = Math.PI * 2;
+      const rings = Array.from({ length: ringCount }, (_, index) => {
+        const latitude = (index + 1) * Math.PI / (ringCount + 1);
+        return { latitude, radius: Math.sin(latitude), height: Math.cos(latitude) };
+      });
+      const angles = Array.from({ length: pointCount }, (_, index) => {
+        const angle = index * fullTurn / pointCount;
+        return { angle, x: Math.cos(angle), z: Math.sin(angle) };
+      });
+      const points = new Float32Array(ringCount * pointCount * 3);
+      let width, height, radius, centerX, centerY, light, shade;
+      let frame = 0;
+      let lastTime = 0;
+      let time = 0;
+
+      function draw() {
+        const tilt = 0.29 + Math.sin(time * 0.29) * 0.13;
+        const roll = -0.34 + Math.sin(time * 0.24) * 0.14;
+        const cosTilt = Math.cos(tilt);
+        const sinTilt = Math.sin(tilt);
+        const cosRoll = Math.cos(roll);
+        const sinRoll = Math.sin(roll);
+        let offset = 0;
+
+        for (const ring of rings) {
+          for (const direction of angles) {
+            // Attenuate the waves at the poles so adjacent rings stay continuous.
+            const wave = 0.066 * Math.sin(direction.angle * 3 + ring.latitude * 6 - time * 1.05)
+              + 0.026 * Math.sin(direction.angle * 5 - ring.latitude * 9 + time * 0.72)
+              + 0.043 * Math.sin(direction.angle * 2 - ring.latitude * 4 + time * 0.54);
+            const distance = 1 + ring.radius * wave;
+            const x = direction.x * ring.radius * distance;
+            const y = ring.height * distance;
+            const z = direction.z * ring.radius * distance;
+            const tiltedY = y * cosTilt - z * sinTilt;
+            const depth = y * sinTilt + z * cosTilt;
+            const perspective = radius / (1 - depth * 0.13);
+
+            points[offset++] = centerX + (x * cosRoll - tiltedY * sinRoll) * perspective;
+            points[offset++] = centerY + (x * sinRoll + tiltedY * cosRoll) * perspective;
+            points[offset++] = depth;
+          }
+        }
+
+        context.clearRect(0, 0, width, height);
+        strokeSurface(false, shade, 0.66);
+        strokeSurface(true, light, 0.86);
+      }
+
+      function strokeSurface(front, color, lineWidth) {
+        context.beginPath();
+        context.strokeStyle = color;
+        context.lineWidth = lineWidth;
+        context.lineJoin = "round";
+        context.lineCap = "round";
+
+        const stride = pointCount * 3;
+        for (let ring = 0; ring < ringCount; ring++) {
+          const start = ring * stride;
+          let previous = start + stride - 3;
+          let drawing = false;
+
+          for (let current = start; current < start + stride; current += 3) {
+            const depth = points[previous + 2] + points[current + 2];
+            if ((depth >= 0) === front) {
+              if (!drawing) context.moveTo(points[previous], points[previous + 1]);
+              context.lineTo(points[current], points[current + 1]);
+              drawing = true;
+            } else {
+              drawing = false;
+            }
+            previous = current;
+          }
+        }
+        context.stroke();
+      }
+
+      function resize() {
+        width = canvas.clientWidth;
+        height = canvas.clientHeight;
+        const density = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(width * density);
+        canvas.height = Math.round(height * density);
+        context.setTransform(density, 0, 0, density, 0, 0);
+        centerX = width * 0.5;
+        centerY = height * 0.49;
+        radius = Math.min(width * 0.365, height * 0.323, 420);
+
+        const gradient = () => context.createLinearGradient(
+          centerX - radius * 0.7, centerY - radius,
+          centerX + radius * 0.72, centerY + radius
+        );
+
+        light = gradient();
+        light.addColorStop(0, "rgba(255, 227, 203, 0.93)");
+        light.addColorStop(0.35, "rgba(255, 174, 143, 0.86)");
+        light.addColorStop(0.68, "rgba(224, 111, 116, 0.77)");
+        light.addColorStop(1, "rgba(171, 106, 170, 0.55)");
+
+        shade = gradient();
+        shade.addColorStop(0, "rgba(235, 155, 151, 0.25)");
+        shade.addColorStop(1, "rgba(166, 112, 175, 0.12)");
+        draw();
+      }
+
+      function animate(now) {
+        if (lastTime) time += Math.min(now - lastTime, 50) / 1000;
+        lastTime = now;
+        draw();
+        frame = requestAnimationFrame(animate);
+      }
+
+      function syncMotion() {
+        cancelAnimationFrame(frame);
+        lastTime = 0;
+        if (!reducedMotion.matches && !document.hidden) {
+          frame = requestAnimationFrame(animate);
+        }
+      }
+
+      window.addEventListener("resize", resize);
+      document.addEventListener("visibilitychange", syncMotion);
+      reducedMotion.addEventListener("change", syncMotion);
+      resize();
+      syncMotion();
+    })();
+  </script>
 </body>
 </html>
