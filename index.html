@@ -36,7 +36,7 @@
   </style>
 </head>
 <body>
-  <canvas role="img" aria-label="Абстрактная сфера из волнистых линий"></canvas>
+  <canvas role="img" aria-label="Абстрактная фигура из волнистых линий"></canvas>
   <script>
     (() => {
       const canvas = document.querySelector("canvas");
@@ -78,6 +78,17 @@
       const directions = new Float32Array(points.length);
       const displacements = new Float32Array(points.length);
       const ripples = [];
+      const shapeProfiles = [
+        { name: "spindle", axes: [0.72, 1.25, 0.81], waist: -0.07 },
+        { name: "lens", axes: [1.19, 0.65, 1.02], lobes: 0.09, petals: 2 },
+        { name: "pear", axes: [0.91, 1.10, 0.91], taper: 0.49, bend: 0.16 },
+        { name: "hourglass", axes: [1.14, 1.11, 0.95], waist: 0.49, twist: 0.37 },
+        { name: "trefoil", axes: [0.94, 0.92, 0.94], lobes: 0.28, petals: 3, twist: 0.80 },
+        { name: "arc", axes: [0.76, 1.14, 0.88], bend: 0.42, taper: 0.14 },
+        { name: "cushion", axes: [0.95, 0.91, 0.94], square: 0.44, lobes: 0.075, petals: 4 },
+        { name: "ribbon", axes: [1.12, 1.06, 0.57], twist: 1.04, lobes: 0.10, petals: 2, bend: 0.19 },
+        { name: "sphere", axes: [1, 1, 1] },
+      ];
       let directionOffset = 0;
       for (const ring of rings) {
         for (const direction of angles) {
@@ -91,9 +102,71 @@
       let frame = 0;
       let lastTime = 0;
       let time = 0;
+      let currentShape = directions;
+      let shapeName = "sphere";
+      let nextShape;
+      let transitionStart = randomBetween(6, 12);
+      let transitionEnd = transitionStart;
+
+      function randomBetween(min, max) {
+        return min + (max - min) * Math.random();
+      }
+
+      function generateShape() {
+        const available = shapeProfiles.filter(({ name }) => name !== shapeName);
+        const profile = available[Math.floor(Math.random() * available.length)];
+        const {
+          name, axes, waist = 0, taper = 0, bend = 0, twist = 0,
+          lobes = 0, petals = 2, square = 0,
+        } = profile;
+        const [scaleX, scaleY, scaleZ] = axes.map((axis) => axis * randomBetween(0.94, 1.06));
+        const mirror = Math.random() < 0.5 ? -1 : 1;
+        const turn = randomBetween(-0.45, 0.45);
+        const phase = randomBetween(0, fullTurn);
+        const character = randomBetween(0.87, 1.13);
+        const shape = new Float32Array(points.length);
+        let offset = 0;
+
+        for (const { height: y, radius: r } of rings) {
+          const angle = turn + twist * mirror * y * character;
+          const cos = Math.cos(angle), sin = Math.sin(angle);
+          const rounded = 1 + square * r * y * y;
+          const width = rounded * (1 + character * (taper * mirror * y - waist * r ** 4));
+          const sweep = bend * mirror * character * (y * y - 0.38);
+          for (const direction of angles) {
+            const scallop = 1 + lobes * character * r
+              * Math.cos(petals * direction.angle + phase + 1.4 * y);
+            const x = direction.x * r * width * scallop * scaleX;
+            const z = direction.z * r * width * scallop * scaleZ;
+            shape[offset++] = x * cos - z * sin + sweep;
+            shape[offset++] = scaleY * y;
+            shape[offset++] = x * sin + z * cos;
+          }
+        }
+
+        shapeName = name;
+        return shape;
+      }
+
+      function morphProgress() {
+        if (time >= transitionEnd && nextShape) {
+          currentShape = nextShape;
+          nextShape = undefined;
+          transitionStart = transitionEnd + randomBetween(6, 12);
+        }
+        if (time < transitionStart) return 0;
+        if (!nextShape) {
+          nextShape = generateShape();
+          transitionEnd = transitionStart + randomBetween(4, 7);
+        }
+        const progress = (time - transitionStart) / (transitionEnd - transitionStart);
+        return progress ** 3 * (10 + progress * (-15 + 6 * progress));
+      }
 
       function draw() {
         updateRipples();
+        const morph = morphProgress();
+        const target = nextShape ?? currentShape;
         const tilt = 0.29 + Math.sin(time * 0.29) * 0.13;
         const roll = -0.34 + Math.sin(time * 0.24) * 0.14;
         const cosTilt = Math.cos(tilt);
@@ -101,6 +174,8 @@
         const cosRoll = Math.cos(roll);
         const sinRoll = Math.sin(roll);
         let offset = 0;
+        let extentX = 0;
+        let extentY = 0;
 
         for (const ring of rings) {
           for (const direction of angles) {
@@ -113,20 +188,32 @@
             const dz = displacements[offset + 2];
             // Smoothly bound the combined displacement from repeated clicks.
             const limit = 1 / Math.sqrt(1 + (dx * dx + dy * dy + dz * dz) / maxDisplacement ** 2);
-            const distance = 1 + ring.radius * wave;
-            const x = directions[offset] * distance + dx * limit;
-            const y = directions[offset + 1] * distance + dy * limit;
-            const z = directions[offset + 2] * distance + dz * limit;
+            const motion = ring.radius * wave;
+            const x = currentShape[offset] + morph * (target[offset] - currentShape[offset])
+              + directions[offset] * motion + dx * limit;
+            const y = currentShape[offset + 1] + morph * (target[offset + 1] - currentShape[offset + 1])
+              + directions[offset + 1] * motion + dy * limit;
+            const z = currentShape[offset + 2] + morph * (target[offset + 2] - currentShape[offset + 2])
+              + directions[offset + 2] * motion + dz * limit;
             const tiltedY = y * cosTilt - z * sinTilt;
             const depth = y * sinTilt + z * cosTilt;
             const perspective = radius / (1 - depth * perspectiveFactor);
 
-            points[offset++] = centerX + (x * cosRoll - tiltedY * sinRoll) * perspective;
-            points[offset++] = centerY + (x * sinRoll + tiltedY * cosRoll) * perspective;
+            const projectedX = (x * cosRoll - tiltedY * sinRoll) * perspective;
+            const projectedY = (x * sinRoll + tiltedY * cosRoll) * perspective;
+            extentX = Math.max(extentX, Math.abs(projectedX));
+            extentY = Math.max(extentY, Math.abs(projectedY));
+            points[offset++] = projectedX;
+            points[offset++] = projectedY;
             points[offset++] = depth;
           }
         }
 
+        const fit = Math.min(1, width * 0.465 / extentX, height * 0.465 / extentY);
+        for (let point = 0; point < points.length; point += 3) {
+          points[point] = centerX + points[point] * fit;
+          points[point + 1] = centerY + points[point + 1] * fit;
+        }
         context.clearRect(0, 0, width, height);
         strokeSurface(false, shade, 0.66);
         strokeSurface(true, light, 0.86);
