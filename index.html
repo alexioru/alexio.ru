@@ -36,7 +36,8 @@
   </style>
 </head>
 <body>
-  <canvas role="img" aria-label="Абстрактная сфера из волнистых линий"></canvas>
+  <canvas></canvas>
+  <script src="portrait-ink.js"></script>
   <script>
     (() => {
       const canvas = document.querySelector("canvas");
@@ -56,18 +57,62 @@
       document.body.style.setProperty("--grain", `url("${grain.toDataURL()}")`);
 
       const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-      const ringCount = 49;
-      const pointCount = 144;
+      const ringCount = 91;
+      const pointCount = 196;
       const fullTurn = Math.PI * 2;
-      const perspectiveFactor = 0.13;
+      const perspectiveFactor = 0.075;
       const waveSpeed = 2.05;
       const pulseDuration = 0.76;
       const rippleLifetime = Math.PI / waveSpeed + pulseDuration;
       const maxRipples = 16;
-      const maxDisplacement = 0.085;
+      const maxDisplacement = 0.059;
+      const inkSteps = [0.09, 0.16, 0.23, 0.34, 0.51, 0.68, 0.83, 0.94];
+      const profile = [
+        [257, 476, 477, 0.00], [264, 437, 524, 0.26], [275, 411, 550, 0.47],
+        [286, 397, 566, 0.58], [302, 382, 582, 0.69], [318, 353, 608, 0.75],
+        [337, 331, 631, 0.79], [361, 310, 647, 0.82], [394, 294, 655, 0.83],
+        [424, 284, 662, 0.83], [457, 283, 662, 0.81], [488, 284, 656, 0.78],
+        [510, 283, 650, 0.73], [536, 286, 641, 0.70], [558, 290, 635, 0.66],
+        [580, 299, 628, 0.62], [614, 305, 623, 0.58], [645, 308, 617, 0.54],
+        [674, 316, 612, 0.50], [707, 331, 602, 0.44], [738, 348, 590, 0.37],
+        [771, 373, 570, 0.29], [795, 400, 549, 0.19], [811, 432, 527, 0.12],
+        [820, 464, 503, 0.042], [824, 483, 483, 0.00],
+      ];
+      const engraving = [
+        [0.70, 1.15, [[359, 520], [371, 511], [390, 507], [412, 511], [430, 519]]],
+        [0.65, 1.10, [[523, 520], [536, 514], [553, 514], [571, 519], [587, 526]]],
+        [0.26, 0.72, [[368, 524], [387, 526], [409, 525], [427, 520]]],
+        [0.25, 0.72, [[526, 524], [543, 530], [563, 531], [583, 526]]],
+        [0.80, 2.60, [[386, 512], [390, 515], [396, 515], [400, 512]]],
+        [0.78, 2.50, [[546, 518], [550, 521], [556, 521], [560, 518]]],
+        [0.36, 0.95, [[352, 494], [373, 483], [398, 478], [420, 481], [440, 491]]],
+        [0.37, 0.95, [[513, 492], [536, 484], [560, 486], [582, 493], [598, 503]]],
+        [0.32, 0.82, [[437, 593], [442, 603], [453, 606], [461, 605]]],
+        [0.44, 1.00, [[498, 606], [505, 602], [511, 602], [515, 600]]],
+        [0.70, 1.24, [[390, 659], [411, 666], [439, 668], [468, 671], [501, 668], [529, 663], [551, 655]]],
+        [0.40, 0.86, [[396, 663], [415, 680], [441, 693], [469, 698], [500, 693], [527, 675], [547, 658]]],
+        [0.24, 0.75, [[315, 436], [330, 378], [380, 337], [436, 318], [495, 320]]],
+        [0.30, 0.75, [[319, 401], [344, 364], [393, 330], [438, 313], [489, 314], [541, 329]]],
+        [0.25, 0.72, [[528, 313], [572, 322], [608, 343], [629, 389], [639, 432]]],
+      ];
+
+      function crossSection(y) {
+        const index = Math.max(0, profile.findIndex((row) => row[0] >= y) - 1);
+        const before = profile[index];
+        const after = profile[index + 1];
+        const weight = (y - before[0]) / (after[0] - before[0]);
+        return before.slice(1).map((value, dimension) => value + weight * (after[dimension + 1] - value));
+      }
+
+      function feature(x, y, cx, cy, sx, sy) {
+        return Math.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2));
+      }
+
       const rings = Array.from({ length: ringCount + 2 }, (_, index) => {
         const latitude = index * Math.PI / (ringCount + 1);
-        return { latitude, radius: Math.sin(latitude), height: Math.cos(latitude) };
+        const height = -Math.cos(latitude);
+        const y = 257 + (824 - 257) * (height + 1) / 2;
+        return { latitude, radius: Math.sin(latitude), height, y, section: crossSection(y) };
       });
       const angles = Array.from({ length: pointCount }, (_, index) => {
         const angle = index * fullTurn / pointCount;
@@ -76,60 +121,152 @@
       const vertexCount = rings.length * pointCount;
       const points = new Float32Array(vertexCount * 3);
       const directions = new Float32Array(points.length);
+      const model = new Float32Array(points.length);
       const displacements = new Float32Array(points.length);
+      const frontInk = new Uint8Array(vertexCount);
+      const visibility = new Float32Array(vertexCount);
       const ripples = [];
-      let directionOffset = 0;
-      for (const ring of rings) {
-        for (const direction of angles) {
-          directions[directionOffset++] = direction.x * ring.radius;
-          directions[directionOffset++] = ring.height;
-          directions[directionOffset++] = direction.z * ring.radius;
+      let modelOffset = 0;
+      for (const [ringIndex, ring] of rings.entries()) {
+        const [left, right, depth] = ring.section;
+        const inkRow = portraitInk[ringIndex];
+        for (const [pointIndex, direction] of angles.entries()) {
+          const x = (left + right) / 2 + (right - left) / 2 * direction.x;
+          const y = ring.y;
+          const front = Math.max(0, direction.z);
+          const featureDepth =
+            0.29 * feature(x, y, 484, 575, 32, 54)
+            + 0.100 * feature(x, y, 479, 528, 29, 61)
+            + 0.068 * feature(x, y, 448, 600, 20, 20)
+            + 0.071 * feature(x, y, 519, 595, 22, 21)
+            - 0.100 * feature(x, y, 419, 518, 45, 28)
+            - 0.118 * feature(x, y, 554, 523, 47, 30)
+            + 0.106 * feature(x, y, 382, 570, 52, 48)
+            + 0.103 * feature(x, y, 572, 566, 55, 53)
+            + 0.093 * feature(x, y, 487, 648, 68, 34)
+            + 0.057 * feature(x, y, 485, 747, 62, 42);
+          const contourBend =
+            -14 * feature(x, y, 484, 568, 32, 90)
+            + 9 * feature(x, y, 420, 520, 46, 29)
+            + 10 * feature(x, y, 550, 525, 47, 29)
+            + 9 * feature(x, y, 488, 674, 67, 33)
+            - 6 * feature(x, y, 420, 307, 90, 51);
+          const z = direction.z >= 0
+            ? depth * front ** 0.58 + featureDepth * front - 0.43
+            : depth * direction.z * 0.73 - 0.43;
+
+          const ink = Number(inkRow[Math.min(pointIndex, pointCount - pointIndex)]);
+          const smile = Math.max(0, 1 - ((x - 470) / 80) ** 2);
+          const smileCenter = 657 - (x - 470) * 0.035;
+          const teeth = y > smileCenter + 13 * smile && y < smileCenter + 29 * smile;
+          frontInk[modelOffset / 3] = teeth ? Math.min(ink, 1) : ink;
+          directions[modelOffset] = direction.x * ring.radius;
+          directions[modelOffset + 1] = ring.height;
+          directions[modelOffset + 2] = direction.z * ring.radius;
+          model[modelOffset++] = (x - 477) / 224;
+          model[modelOffset++] = (y - 541 + contourBend * front) / 224;
+          model[modelOffset++] = z;
         }
       }
 
-      let width, height, radius, centerX, centerY, light, shade;
+      let width, height, radius, centerX, centerY;
       let frame = 0;
       let lastTime = 0;
       let time = 0;
 
+      function surfaceSample(x, y) {
+        const [left, right] = crossSection(y);
+        const longitude = Math.acos(Math.max(-1, Math.min(1, (2 * x - left - right) / (right - left))));
+        const ring = Math.acos(1 - 2 * (y - 257) / (824 - 257)) / Math.PI * (ringCount + 1);
+        const position = longitude / fullTurn * pointCount;
+        const stride = pointCount * 3;
+        const index = Math.floor(ring) * stride + Math.floor(position) * 3;
+        return { index, u: position % 1, v: ring % 1 };
+      }
+
+      const detailLines = engraving.map(([opacity, weight, anchors]) => {
+        const samples = [];
+        for (let k = 0; k < anchors.length - 1; k++) {
+          const a = anchors[Math.max(0, k - 1)];
+          const b = anchors[k];
+          const c = anchors[k + 1];
+          const d = anchors[Math.min(k + 2, anchors.length - 1)];
+          for (let i = 0; i < 6; i++) {
+            const t = i / 6;
+            const coordinates = b.map((value, j) => 0.5 * (2 * value
+              + (c[j] - a[j]) * t
+              + (2 * a[j] - 5 * value + 4 * c[j] - d[j]) * t ** 2
+              + (3 * value - a[j] - 3 * c[j] + d[j]) * t ** 3));
+            samples.push(surfaceSample(...coordinates));
+          }
+        }
+        samples.push(surfaceSample(...anchors.at(-1)));
+        return { opacity, weight, samples };
+      });
+
       function draw() {
         updateRipples();
-        const tilt = 0.29 + Math.sin(time * 0.29) * 0.13;
-        const roll = -0.34 + Math.sin(time * 0.24) * 0.14;
+        const tilt = 0.027 + Math.sin(time * 0.32) * 0.020;
+        const roll = -0.037 + Math.sin(time * 0.24) * 0.019;
+        const yaw = 0.075 + Math.sin(time * 0.31) * 0.045;
         const cosTilt = Math.cos(tilt);
         const sinTilt = Math.sin(tilt);
         const cosRoll = Math.cos(roll);
         const sinRoll = Math.sin(roll);
+        const cosYaw = Math.cos(yaw);
+        const sinYaw = Math.sin(yaw);
         let offset = 0;
 
         for (const ring of rings) {
           for (const direction of angles) {
-            // Attenuate the waves at the poles so adjacent rings stay continuous.
-            const wave = 0.066 * Math.sin(direction.angle * 3 + ring.latitude * 6 - time * 1.05)
-              + 0.026 * Math.sin(direction.angle * 5 - ring.latitude * 9 + time * 0.72)
-              + 0.043 * Math.sin(direction.angle * 2 - ring.latitude * 4 + time * 0.54);
+            const wave = ring.radius * (0.008 * Math.sin(direction.angle * 3 + ring.latitude * 6 - time * 0.89)
+              + 0.005 * Math.sin(direction.angle * 2 - ring.latitude * 4 + time * 0.58));
             const dx = displacements[offset];
             const dy = displacements[offset + 1];
             const dz = displacements[offset + 2];
-            // Smoothly bound the combined displacement from repeated clicks.
             const limit = 1 / Math.sqrt(1 + (dx * dx + dy * dy + dz * dz) / maxDisplacement ** 2);
-            const distance = 1 + ring.radius * wave;
-            const x = directions[offset] * distance + dx * limit;
-            const y = directions[offset + 1] * distance + dy * limit;
-            const z = directions[offset + 2] * distance + dz * limit;
-            const tiltedY = y * cosTilt - z * sinTilt;
-            const depth = y * sinTilt + z * cosTilt;
+            const x = model[offset] + directions[offset] * wave + dx * limit;
+            const y = model[offset + 1] + directions[offset + 1] * wave + dy * limit;
+            const z = model[offset + 2] + directions[offset + 2] * wave + dz * limit;
+            const turnedX = x * cosYaw + z * sinYaw;
+            const turnedZ = z * cosYaw - x * sinYaw;
+            const tiltedY = y * cosTilt - turnedZ * sinTilt;
+            const depth = y * sinTilt + turnedZ * cosTilt;
             const perspective = radius / (1 - depth * perspectiveFactor);
 
-            points[offset++] = centerX + (x * cosRoll - tiltedY * sinRoll) * perspective;
-            points[offset++] = centerY + (x * sinRoll + tiltedY * cosRoll) * perspective;
+            visibility[offset / 3] = direction.z * cosYaw - direction.x * sinYaw + ring.height * sinTilt;
+            points[offset++] = centerX + (turnedX * cosRoll - tiltedY * sinRoll) * perspective;
+            points[offset++] = centerY + (turnedX * sinRoll + tiltedY * cosRoll) * perspective;
             points[offset++] = depth;
           }
         }
 
         context.clearRect(0, 0, width, height);
-        strokeSurface(false, shade, 0.66);
-        strokeSurface(true, light, 0.86);
+        strokeSurface(-1, 0.045, 0.55);
+        for (let step = 0; step < inkSteps.length; step++) {
+          strokeSurface(step, inkSteps[step], 0.58 + step * 0.19);
+        }
+        strokeEngraving();
+      }
+
+      function strokeEngraving() {
+        const stride = pointCount * 3;
+        for (const { opacity, weight, samples } of detailLines) {
+          context.beginPath();
+          context.strokeStyle = `rgba(48, 57, 48, ${opacity})`;
+          context.lineWidth = weight;
+          let first = true;
+          for (const { index, u, v } of samples) {
+            const coordinate = (i) => (points[i] * (1 - u) + points[i + 3] * u) * (1 - v)
+              + (points[i + stride] * (1 - u) + points[i + stride + 3] * u) * v;
+            const x = coordinate(index);
+            const y = coordinate(index + 1);
+            if (first) context.moveTo(x, y);
+            else context.lineTo(x, y);
+            first = false;
+          }
+          context.stroke();
+        }
       }
 
       function updateRipples() {
@@ -140,7 +277,7 @@
 
         for (const { start, delays, tangents } of ripples) {
           const age = time - start;
-          const strength = 0.041 * Math.exp(-1.37 * age);
+          const strength = 0.033 * Math.exp(-1.37 * age);
           for (let vertex = 0; vertex < vertexCount; vertex++) {
             const sinceArrival = age - delays[vertex];
             if (sinceArrival <= 0 || sinceArrival >= pulseDuration) continue;
@@ -231,9 +368,9 @@
         ripples.push({ start: time, delays, tangents });
       }
 
-      function strokeSurface(front, color, lineWidth) {
+      function strokeSurface(ink, opacity, lineWidth) {
         context.beginPath();
-        context.strokeStyle = color;
+        context.strokeStyle = `rgba(48, 57, 48, ${opacity})`;
         context.lineWidth = lineWidth;
         context.lineJoin = "round";
         context.lineCap = "round";
@@ -245,8 +382,9 @@
           let drawing = false;
 
           for (let current = start; current < start + stride; current += 3) {
-            const depth = points[previous + 2] + points[current + 2];
-            if ((depth >= 0) === front) {
+            const facing = visibility[previous / 3] + visibility[current / 3];
+            const density = Math.round((frontInk[previous / 3] + frontInk[current / 3]) / 2);
+            if ((facing < 0 ? -1 : density) === ink) {
               if (!drawing) context.moveTo(points[previous], points[previous + 1]);
               context.lineTo(points[current], points[current + 1]);
               drawing = true;
@@ -268,20 +406,7 @@
         context.setTransform(density, 0, 0, density, 0, 0);
         centerX = width * 0.5;
         centerY = height * 0.49;
-        radius = Math.min(width * 0.365, height * 0.323, 420);
-
-        const gradient = () => context.createLinearGradient(
-          centerX - radius * 0.7, centerY - radius,
-          centerX + radius * 0.72, centerY + radius
-        );
-
-        light = gradient();
-        light.addColorStop(0, "rgba(48, 57, 48, 0.90)");
-        light.addColorStop(1, "rgba(48, 57, 48, 0.66)");
-
-        shade = gradient();
-        shade.addColorStop(0, "rgba(48, 57, 48, 0.22)");
-        shade.addColorStop(1, "rgba(48, 57, 48, 0.12)");
+        radius = Math.min(width * 0.415, height * 0.275, 320);
         draw();
       }
 
